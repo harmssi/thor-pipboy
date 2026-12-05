@@ -67,4 +67,5 @@
     <string name="radaway">RadAway</string>
     <string name="none_left">Kein %s mehr</string>
     <string name="no_favorites">Noch keine Favoriten – im Spiel-Pip-Boy Gegenstände als Favorit markieren.</string>
+    <string name="exit_confirm">Nochmal × tippen zum Beenden</string>
 </resources>
