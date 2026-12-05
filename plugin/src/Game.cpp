@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <limits>
 #include <mutex>
+#include <unordered_map>
 
 namespace Game
 {
@@ -37,6 +38,34 @@ namespace Game
 		// ---------------------------------------------------------------
 		// Pip-Boy-Datenbaum (internes Modell der früheren Companion-App)
 		// ---------------------------------------------------------------
+		enum class PipboyStrKind : std::uint8_t
+		{
+			kFixed,     // BSFixedString / BSFixedStringCS / BGSLocalizedString
+			kBSString,  // BSStringT<char, -1, DynamicMemoryManagementPol>
+		};
+
+		PipboyStrKind ClassifyStringValue(const RE::PipboyValue* v)
+		{
+			static std::unordered_map<const void*, PipboyStrKind> cache;
+			auto* vtbl = *reinterpret_cast<void* const*>(v);
+			if (auto it = cache.find(vtbl); it != cache.end())
+				return it->second;
+
+			PipboyStrKind kind = PipboyStrKind::kFixed;
+			if (vtbl) {
+				auto* col = reinterpret_cast<const RE::RTTI::CompleteObjectLocator* const*>(vtbl)[-1];
+				if (col && col->signature == RE::RTTI::CompleteObjectLocator::Signature::x64) {
+					if (auto* td = col->typeDescriptor.get()) {
+						const char* mangled = reinterpret_cast<const char*>(td) + 0x10;
+						if (std::string_view(mangled).find("BSStringT") != std::string_view::npos)
+							kind = PipboyStrKind::kBSString;
+					}
+				}
+			}
+			cache.emplace(vtbl, kind);
+			return kind;
+		}
+
 		void DumpValue(json::Writer& w, RE::PipboyValue* v, int depth)
 		{
 			if (!v || depth > 24) {
@@ -65,8 +94,15 @@ namespace Game
 				break;
 			case RE::PipboyValue::kString:
 				{
-					auto* s = reinterpret_cast<RE::BSFixedString*>(raw);
-					w.Str(s->c_str() ? std::string_view(s->c_str()) : std::string_view());
+					const char* p = nullptr;
+					if (ClassifyStringValue(v) == PipboyStrKind::kBSString) {
+						auto* s = reinterpret_cast<const RE::BSString*>(raw);
+						p = s->c_str();
+					} else {
+						auto* s = reinterpret_cast<const RE::BSFixedString*>(raw);
+						p = s->c_str();
+					}
+					w.Str(p ? std::string_view(p) : std::string_view());
 					break;
 				}
 			case RE::PipboyValue::kArray:
