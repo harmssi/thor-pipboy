@@ -67,4 +67,5 @@
     <string name="radaway">RadAway</string>
     <string name="none_left">No %s left</string>
     <string name="no_favorites">No favorites yet – mark items in the in-game Pip-Boy (Favorite).</string>
+    <string name="exit_confirm">Tap × again to close Pip-Boy</string>
 </resources>

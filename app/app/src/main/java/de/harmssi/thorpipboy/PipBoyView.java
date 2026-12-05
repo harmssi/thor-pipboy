@@ -40,6 +40,7 @@ public class PipBoyView extends View {
     static final int BG_HI = 0xFF0C2A16;
 
     private final WsClient client;
+    private final Runnable onExit;
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -54,6 +55,7 @@ public class PipBoyView extends View {
     private final Map<String, String> pending = new HashMap<>();   // cmdId -> Name
     private String toast;
     private long toastUntil;
+    private long exitConfirmUntil;
 
     // ---- UI ----
     private int tab;                              // 0..5
@@ -70,9 +72,10 @@ public class PipBoyView extends View {
     }
     private final List<Hit> hits = new ArrayList<>();
 
-    public PipBoyView(Context ctx, WsClient client) {
+    public PipBoyView(Context ctx, WsClient client, Runnable onExit) {
         super(ctx);
         this.client = client;
+        this.onExit = onExit;
         Typeface mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
         text.setTypeface(mono);
         text.setColor(G);
@@ -248,7 +251,28 @@ public class PipBoyView extends View {
         text.setTextSize(hs);
         while (hs > u * 0.4f && text.measureText(hint) > w - u * 2) { hs *= 0.95f; text.setTextSize(hs); }
         txt(c, hint, cx, cy + u * 5.6f, hs, Paint.Align.CENTER, G_DIM);
+        float pad = u * 1.2f;
+        drawExitButton(c, w - pad - u * 2.4f, pad, w - pad, u * 2.4f, false);
         postInvalidateDelayed(60);
+    }
+
+    private void drawExitButton(Canvas c, float l, float t, float r, float h, boolean confirm) {
+        if (onExit == null) return;
+        boolean armed = confirm && SystemClock.uptimeMillis() < exitConfirmUntil;
+        float cx = (l + r) / 2f;
+        float cy = t + h * 0.68f;
+        if (armed) glowText(c, "×", cx, cy, u * 1.35f, Paint.Align.CENTER, G);
+        else txt(c, "×", cx, cy, u * 1.25f, Paint.Align.CENTER, G_DIM);
+        hits.add(new Hit(new RectF(l - u * 0.4f, t - u * 0.4f, r + u * 0.8f, t + h + u * 0.6f), () -> {
+            if (!confirm || SystemClock.uptimeMillis() < exitConfirmUntil) {
+                onExit.run();
+            } else {
+                exitConfirmUntil = SystemClock.uptimeMillis() + 3000;
+                showToast(getContext().getString(R.string.exit_confirm));
+                postInvalidateDelayed(3100);
+                invalidate();
+            }
+        }));
     }
 
     private int[] tabNames() {
@@ -257,7 +281,9 @@ public class PipBoyView extends View {
 
     private void drawTabs(Canvas c, float l, float t, float r, float h) {
         int[] names = tabNames();
-        float cw = (r - l) / names.length;
+        float exitW = onExit != null ? u * 2.2f : 0f;
+        float tabsR = r - exitW;
+        float cw = (tabsR - l) / names.length;
         float base = t + h - u * 0.2f;
         line.setColor(G);
         line.setStrokeWidth(u * 0.14f);
@@ -277,6 +303,7 @@ public class PipBoyView extends View {
             final int idx = i;
             hits.add(new Hit(new RectF(l + cw * i, t, l + cw * (i + 1), t + h + u), () -> { tab = idx; invalidate(); }));
         }
+        drawExitButton(c, tabsR, t, r, h, true);
         // Pip-Boy-typische Linie mit "Klammer" um den aktiven Reiter
         c.drawLine(l, base, activeL, base, line);
         c.drawLine(activeR, base, r, base, line);
